@@ -9,7 +9,11 @@ import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { apiRateLimiter } from './middleware/rateLimiter.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { ApiError } from './utils/ApiError.js';
 import apiRoutes from './routes/index.js';
+
+const VERCEL_FRONTEND_ORIGIN_RE =
+  /^https:\/\/mvr-visiting-card-frontend(?:-[a-z0-9-]+)?\.vercel\.app$/i;
 
 export function createApp() {
   const app = express();
@@ -26,14 +30,19 @@ export function createApp() {
     cors({
       origin: (origin, callback) => {
         if (!origin) return callback(null, true);
+        const normalizedOrigin = origin.trim().replace(/\/+$/, '');
         const allowed = env.frontendUrl
           .split(',')
-          .map((item) => item.trim())
+          .map((item) => item.trim().replace(/\/+$/, ''))
           .filter(Boolean);
-        if (allowed.includes(origin) || !env.isProd) {
+        if (
+          allowed.includes(normalizedOrigin) ||
+          (env.isVercel && VERCEL_FRONTEND_ORIGIN_RE.test(normalizedOrigin)) ||
+          !env.isProd
+        ) {
           return callback(null, true);
         }
-        return callback(new Error('CORS origin not allowed'));
+        return callback(new ApiError(403, `CORS origin not allowed: ${normalizedOrigin}`, null, 'CORS_FORBIDDEN'));
       },
       credentials: true,
     })
