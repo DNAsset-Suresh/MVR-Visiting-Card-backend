@@ -66,6 +66,10 @@ export async function loginUser({ email, password }) {
     throw new ApiError(403, 'Access restricted to administrator account only');
   }
 
+  if (!user.passwordHash) {
+    throw new ApiError(401, 'Invalid email or password');
+  }
+
   const isMatch = await bcrypt.compare(password, user.passwordHash);
   if (!isMatch) {
     throw new ApiError(401, 'Invalid email or password');

@@ -50,7 +50,9 @@ export function errorHandler(err, req, res, _next) {
   const responsePayload = {
     success: false,
     message:
-      env.isProd && statusCode >= 500 && !safeToExposeInProd ? 'Internal server error' : message,
+      env.isProd && statusCode >= 500 && !safeToExposeInProd
+        ? `Internal server error (${err.code || err.name || 'ERR_SERVER'})`
+        : message,
   };
 
   if (details) {

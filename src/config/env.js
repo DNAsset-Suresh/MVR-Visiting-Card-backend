@@ -14,6 +14,13 @@ const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
 const cookieSecure =
   process.env.COOKIE_SECURE === 'true' || (isVercel && process.env.COOKIE_SECURE !== 'false');
 
+const rawSameSite = (process.env.COOKIE_SAME_SITE || '').trim().toLowerCase();
+const normalizedSameSite = ['lax', 'strict', 'none'].includes(rawSameSite)
+  ? rawSameSite
+  : cookieSecure
+  ? 'none'
+  : 'lax';
+
 export const env = {
   rootDir,
   serverDir,
@@ -34,11 +41,11 @@ export const env = {
     .map((m) => m.trim())
     .filter(Boolean),
   jwtSecret:
-    process.env.JWT_SECRET ||
+    (process.env.JWT_SECRET || '').trim() ||
     (process.env.NODE_ENV === 'production' ? '' : 'dev-only-jwt-secret-change-in-prod'),
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  jwtExpiresIn: (process.env.JWT_EXPIRES_IN || '').trim() || '7d',
   cookieSecure,
-  cookieSameSite: process.env.COOKIE_SAME_SITE || (cookieSecure ? 'none' : 'lax'),
+  cookieSameSite: normalizedSameSite,
   adminName: process.env.ADMIN_NAME || 'Administrator',
   adminEmail: process.env.ADMIN_EMAIL || 'admin@visitingcards.local',
   adminPassword: process.env.ADMIN_PASSWORD || 'ChangeMe123!',
