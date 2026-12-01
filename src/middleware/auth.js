@@ -8,7 +8,12 @@ export const AUTH_COOKIE_NAME = 'vcm_token';
 
 export function signAuthToken(user) {
   if (!env.jwtSecret) {
-    throw new Error('JWT_SECRET must be configured');
+    throw new ApiError(
+      500,
+      'Server configuration error: JWT_SECRET must be set in environment variables.',
+      null,
+      'JWT_SECRET_MISSING'
+    );
   }
   return jwt.sign(
     {

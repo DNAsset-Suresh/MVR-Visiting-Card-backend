@@ -46,9 +46,11 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
+  const safeToExposeInProd = err.code === 'JWT_SECRET_MISSING';
   const responsePayload = {
     success: false,
-    message: env.isProd && statusCode >= 500 ? 'Internal server error' : message,
+    message:
+      env.isProd && statusCode >= 500 && !safeToExposeInProd ? 'Internal server error' : message,
   };
 
   if (details) {
