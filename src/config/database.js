@@ -9,6 +9,12 @@ export async function connectDatabase(uri = env.mongodbUri) {
     return mongoose.connection;
   }
 
+  if (env.isVercel && (!process.env.MONGODB_URI || /127\.0\.0\.1|localhost/i.test(uri))) {
+    throw new Error(
+      'MONGODB_URI is not configured for Vercel. Set a cloud MongoDB Atlas URI in Vercel Project Settings -> Environment Variables and redeploy.'
+    );
+  }
+
   if (!cachedPromise) {
     mongoose.set('strictQuery', true);
     cachedPromise = mongoose
