@@ -24,6 +24,8 @@ export const env = {
   isTest: Boolean(process.env.VITEST) || process.env.NODE_ENV === 'test',
   mongodbUri:
     process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/smart-visiting-card-manager',
+  backendUrl:
+    process.env.BACKEND_URL || `http://localhost:${Number(process.env.PORT || 5050)}`,
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5175',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
