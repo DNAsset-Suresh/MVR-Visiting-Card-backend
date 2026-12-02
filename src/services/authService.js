@@ -1,11 +1,18 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { signAuthToken } from '../middleware/auth.js';
 import { recordActivity } from './activityService.js';
+import * as emailService from './emailService.js';
 
 const SALT_ROUNDS = 12;
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+function hashResetToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+}
 
 export async function seedInitialAdmin() {
   const count = await User.countDocuments();
@@ -115,4 +122,106 @@ export async function changeUserPassword({ userId, currentPassword, newPassword 
   user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
   await user.save();
   return { updated: true };
+}
+
+/**
+ * Generates a single-use 15-minute password reset token for the admin account.
+ * Uses SMTP when configured, or provides a local-dev preview link outside production.
+ */
+export async function requestPasswordReset({ email, frontendBaseUrl }) {
+  const emailConfigured = emailService.isEmailConfigured();
+  if (!emailConfigured && (env.isProd || env.isVercel)) {
+    throw new ApiError(
+      503,
+      'Email delivery is not configured on this server. Add SMTP_SERVICE (or SMTP_HOST), SMTP_USER, and SMTP_PASS to environment variables, or update ADMIN_PASSWORD and run seed.'
+    );
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = await User.findOne({ email: normalizedEmail });
+
+  const genericResponse = {
+    sent: true,
+    deliveryMode: 'email',
+    message:
+      'If an administrator account matches that email, a password reset link has been sent.',
+  };
+
+  if (!user || !user.isActive || user.role !== 'admin') {
+    return genericResponse;
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  user.resetPasswordTokenHash = hashResetToken(rawToken);
+  user.resetPasswordExpiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+  await user.save();
+
+  const base = (frontendBaseUrl || env.frontendUrl || 'http://localhost:5175').replace(/\/+$/, '');
+  const resetPath = `/reset-password?token=${rawToken}`;
+  const resetUrl = `${base}${resetPath}`;
+
+  if (emailConfigured) {
+    await emailService.sendPasswordResetEmail({
+      to: user.email,
+      name: user.name,
+      resetUrl,
+    });
+  }
+
+  await recordActivity({
+    userId: user._id,
+    action: 'AUTH_PASSWORD_RESET_REQUESTED',
+    entityType: 'User',
+    entityId: user._id,
+    description: `Password reset requested for ${user.email}`,
+    status: 'info',
+  });
+
+  if (!emailConfigured && !env.isProd && !env.isVercel) {
+    return {
+      sent: true,
+      deliveryMode: 'local-preview',
+      resetToken: rawToken,
+      resetPath,
+      resetUrl,
+      expiresInMinutes: 15,
+      message:
+        'SMTP email is not configured locally. Use the generated reset link below (valid for 15 minutes).',
+    };
+  }
+
+  return genericResponse;
+}
+
+/**
+ * Validates a password reset token and updates the administrator password.
+ */
+export async function resetUserPassword({ token, newPassword }) {
+  const tokenHash = hashResetToken(token.trim());
+  const user = await User.findOne({
+    resetPasswordTokenHash: tokenHash,
+    resetPasswordExpiresAt: { $gt: new Date() },
+    isActive: true,
+    role: 'admin',
+  }).select('+passwordHash +resetPasswordTokenHash +resetPasswordExpiresAt');
+
+  if (!user) {
+    throw new ApiError(400, 'Password reset link is invalid or has expired.');
+  }
+
+  user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  user.resetPasswordTokenHash = null;
+  user.resetPasswordExpiresAt = null;
+  await user.save();
+
+  await recordActivity({
+    userId: user._id,
+    action: 'AUTH_PASSWORD_RESET_COMPLETED',
+    entityType: 'User',
+    entityId: user._id,
+    description: `Password reset completed for ${user.email}`,
+    status: 'success',
+  });
+
+  return { reset: true };
 }

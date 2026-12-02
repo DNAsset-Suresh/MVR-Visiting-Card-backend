@@ -34,6 +34,16 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    resetPasswordTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    resetPasswordExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -41,5 +51,6 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ isActive: 1 });
+userSchema.index({ resetPasswordTokenHash: 1 });
 
 export const User = mongoose.model('User', userSchema);

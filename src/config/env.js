@@ -69,4 +69,13 @@ export const env = {
   redisUrl: process.env.REDIS_URL || '',
   queueConcurrency: Math.max(1, Number(process.env.QUEUE_CONCURRENCY || 2)),
   geminiRpmLimit: Math.max(1, Number(process.env.GEMINI_RPM_LIMIT || 15)),
+  smtp: {
+    service: (process.env.SMTP_SERVICE || '').trim(),
+    host: (process.env.SMTP_HOST || '').trim(),
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: process.env.SMTP_SECURE === 'true',
+    user: (process.env.SMTP_USER || '').trim(),
+    pass: process.env.SMTP_PASS || '',
+    from: (process.env.SMTP_FROM || process.env.SMTP_USER || '').trim(),
+  },
 };

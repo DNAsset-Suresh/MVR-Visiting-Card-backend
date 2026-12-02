@@ -1,10 +1,11 @@
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { seedInitialAdmin } from '../src/services/authService.js';
 import { User } from '../src/models/User.js';
 import { sanitizeMeta } from '../src/config/logger.js';
 import { env } from '../src/config/env.js';
+import * as emailService from '../src/services/emailService.js';
 import {
   clearTestDatabase,
   createSamplePngBuffer,
@@ -130,6 +131,60 @@ describe('Authentication, Authorization & File Security', () => {
     const authImg = await agent.get(`/api/cards/${cardId}/image/front`);
     expect(authImg.status).toBe(200);
     expect(authImg.headers['content-type']).toMatch(/image\/png/);
+  });
+
+  it('supports forgot-password token generation, one-time password reset, and login with new password', async () => {
+    const configSpy = vi.spyOn(emailService, 'isEmailConfigured').mockReturnValue(false);
+    const mailSpy = vi.spyOn(emailService, 'sendPasswordResetEmail').mockResolvedValue();
+
+    try {
+      const forgotRes = await request(app).post('/api/auth/forgot-password').send({
+        email: env.adminEmail,
+      });
+
+      expect(forgotRes.status).toBe(200);
+      expect(forgotRes.body.data.deliveryMode).toBe('local-preview');
+      expect(forgotRes.body.data.resetToken).toBeTruthy();
+
+      const resetToken = forgotRes.body.data.resetToken;
+
+      const badReset = await request(app).post('/api/auth/reset-password').send({
+        token: 'invalid-token-123456',
+        newPassword: 'NewStrongPassword123!',
+      });
+      expect(badReset.status).toBe(400);
+
+      const resetRes = await request(app).post('/api/auth/reset-password').send({
+        token: resetToken,
+        newPassword: 'NewStrongPassword123!',
+      });
+      expect(resetRes.status).toBe(200);
+      expect(resetRes.body.data.reset).toBe(true);
+
+      // Reusing the same token must fail
+      const reuseRes = await request(app).post('/api/auth/reset-password').send({
+        token: resetToken,
+        newPassword: 'AnotherPassword123!',
+      });
+      expect(reuseRes.status).toBe(400);
+
+      // Old password must fail; new password must succeed
+      const oldLogin = await request(app).post('/api/auth/login').send({
+        email: env.adminEmail,
+        password: env.adminPassword,
+      });
+      expect(oldLogin.status).toBe(401);
+
+      const newLogin = await request(app).post('/api/auth/login').send({
+        email: env.adminEmail,
+        password: 'NewStrongPassword123!',
+      });
+      expect(newLogin.status).toBe(200);
+      expect(mailSpy).not.toHaveBeenCalled();
+    } finally {
+      configSpy.mockRestore();
+      mailSpy.mockRestore();
+    }
   });
 
   it('redacts sensitive fields from logs and metadata', () => {

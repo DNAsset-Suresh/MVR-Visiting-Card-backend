@@ -112,7 +112,7 @@ export async function replaceCardSideImage({ cardId, side, file, userId }) {
     action: 'IMAGE_UPLOADED',
     entityType: 'VisitingCard',
     entityId: card._id,
-    description: `Replaced ${side} image for visiting card ${card._id}`,
+    description: `Replaced ${side} image for "${saved.originalName || 'visiting card'}"`,
     status: 'info',
   });
 
@@ -169,12 +169,18 @@ export async function processCardExtraction(cardId, { userId = null, geminiClien
     card.errorMessage = '';
     await card.save();
 
+    const targetLabel =
+      extraction.fullName ||
+      extraction.companyName ||
+      card.frontImage?.originalName ||
+      'visiting card';
+
     await recordActivity({
       userId: userId || card.uploadedBy,
       action: 'GEMINI_EXTRACTION_COMPLETED',
       entityType: 'VisitingCard',
       entityId: card._id,
-      description: `Gemini extracted contact data (${card.processingStatus}) for card ${card._id}`,
+      description: `Extracted contact details for "${targetLabel}"`,
       status: 'success',
       metadata: {
         modelUsed,
@@ -196,7 +202,7 @@ export async function processCardExtraction(cardId, { userId = null, geminiClien
       action: 'EXTRACTION_FAILED',
       entityType: 'VisitingCard',
       entityId: card._id,
-      description: `Gemini extraction failed for card ${card._id}: ${card.errorMessage}`,
+      description: `Extraction failed for "${card.frontImage?.originalName || 'visiting card'}"`,
       status: 'error',
       metadata: {
         errorCode: err.code || 'EXTRACTION_FAILED',
@@ -283,7 +289,7 @@ export async function softDeleteCard(cardId, userId) {
     action: 'CARD_DELETED',
     entityType: 'VisitingCard',
     entityId: card._id,
-    description: `Archived visiting card ${card._id}`,
+    description: `Removed visiting card "${card.frontImage?.originalName || 'image'}"`,
     status: 'warning',
   });
 

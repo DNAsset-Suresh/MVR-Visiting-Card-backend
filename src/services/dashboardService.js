@@ -63,9 +63,18 @@ export async function getDashboardStats() {
       .select('frontImage backImage processingStatus modelUsed createdAt contactId errorMessage')
       .populate('contactId', 'fullName companyName')
       .lean(),
-    ActivityLog.find()
+    ActivityLog.find({
+      action: {
+        $nin: [
+          'AUTH_LOGIN',
+          'AUTH_PASSWORD_RESET_REQUESTED',
+          'AUTH_PASSWORD_RESET_COMPLETED',
+          'GEMINI_PROCESSING_STARTED',
+        ],
+      },
+    })
       .sort({ createdAt: -1 })
-      .limit(8)
+      .limit(20)
       .populate('userId', 'name email')
       .lean(),
   ]);
