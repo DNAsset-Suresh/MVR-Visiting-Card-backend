@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User.js';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import { ApiError } from '../utils/ApiError.js';
 import { signAuthToken } from '../middleware/auth.js';
 import { recordActivity } from './activityService.js';
@@ -133,7 +134,9 @@ export async function requestPasswordReset({ email, frontendBaseUrl }) {
   if (!emailConfigured && (env.isProd || env.isVercel)) {
     throw new ApiError(
       503,
-      'Email delivery is not configured on this server. Add SMTP_SERVICE (or SMTP_HOST), SMTP_USER, and SMTP_PASS to environment variables, or update ADMIN_PASSWORD and run seed.'
+      'Email delivery is not configured on this server. Add SMTP_HOST (or SMTP_SERVICE), SMTP_PORT, SMTP_USER, and SMTP_PASS to your backend environment variables and redeploy.',
+      null,
+      'EMAIL_NOT_CONFIGURED'
     );
   }
 
@@ -161,11 +164,23 @@ export async function requestPasswordReset({ email, frontendBaseUrl }) {
   const resetUrl = `${base}${resetPath}`;
 
   if (emailConfigured) {
-    await emailService.sendPasswordResetEmail({
-      to: user.email,
-      name: user.name,
-      resetUrl,
-    });
+    try {
+      await emailService.sendPasswordResetEmail({
+        to: user.email,
+        name: user.name,
+        resetUrl,
+      });
+    } catch (err) {
+      logger.error('Failed to deliver password reset email', {
+        error: err.message,
+      });
+      throw new ApiError(
+        502,
+        'Unable to send password reset email. Please verify your SMTP credentials in your backend environment variables.',
+        null,
+        'EMAIL_DELIVERY_FAILED'
+      );
+    }
   }
 
   await recordActivity({

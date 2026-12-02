@@ -46,7 +46,7 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
-  const safeToExposeInProd = err.code === 'JWT_SECRET_MISSING';
+  const safeToExposeInProd = err instanceof ApiError || err.code === 'JWT_SECRET_MISSING';
   const responsePayload = {
     success: false,
     message:

@@ -181,6 +181,20 @@ describe('Authentication, Authorization & File Security', () => {
       });
       expect(newLogin.status).toBe(200);
       expect(mailSpy).not.toHaveBeenCalled();
+
+      // In production without SMTP, surface actionable ApiError instead of generic 500 mask
+      const origProd = env.isProd;
+      env.isProd = true;
+      try {
+        const prodNoSmtp = await request(app).post('/api/auth/forgot-password').send({
+          email: env.adminEmail,
+        });
+        expect(prodNoSmtp.status).toBe(503);
+        expect(prodNoSmtp.body.code).toBe('EMAIL_NOT_CONFIGURED');
+        expect(prodNoSmtp.body.message).toMatch(/Email delivery is not configured/i);
+      } finally {
+        env.isProd = origProd;
+      }
     } finally {
       configSpy.mockRestore();
       mailSpy.mockRestore();
